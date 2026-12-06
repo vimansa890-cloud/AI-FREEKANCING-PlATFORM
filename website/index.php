@@ -16,6 +16,7 @@ session_start();
         <a href="projects/view_projects.php">Browse Projects</a>
         <a href="projects/post_project.php">Post Project</a>
         <a href="proposals/manage_proposals.php">Proposals</a>
+        <a href="freelancers/profile.php">My Profile</a>
         <?php if (isset($_SESSION["user_id"])): ?>
             <a href="auth/logout.php">Logout (<?= htmlspecialchars($_SESSION["full_name"]) ?>)</a>
         <?php else: ?>
