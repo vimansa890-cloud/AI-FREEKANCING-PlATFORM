@@ -7,21 +7,21 @@ if (!isset($_SESSION["user_id"])) {
     exit();
 }
 
-$user_id = (int) $_SESSION["user_id"];
-$role = $_SESSION["role"] ?? "Freelancer";
+$uid = (int) $_SESSION["user_id"];
+$client_id = $_SESSION["client_id"] ?? null;
+$freelancer_id = $_SESSION["freelancer_id"] ?? null;
 $message = "";
 
-// Handle Client Accept / Reject action
-if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["proposal_id"], $_POST["action"]) && $role === "Client") {
+if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["proposal_id"], $_POST["action"]) && $client_id) {
     $proposal_id = (int) $_POST["proposal_id"];
     $project_id = (int) $_POST["project_id"];
     $action = $_POST["action"] === "Accepted" ? "Accepted" : "Rejected";
 
-    $stmt = $conn->prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?");
+    $stmt = $conn->prepare("UPDATE proposal SET Status = ?, DecisionAt = NOW(), UpdatedAt = NOW() WHERE ProposalID = ?");
     $stmt->bind_param("si", $action, $proposal_id);
     if ($stmt->execute()) {
         if ($action === "Accepted") {
-            $upd = $conn->prepare("UPDATE projects SET status = 'In Progress' WHERE project_id = ?");
+            $upd = $conn->prepare("UPDATE project SET Status = 'In Progress', UpdatedAt = NOW() WHERE ProjectID = ?");
             $upd->bind_param("i", $project_id);
             $upd->execute();
             $upd->close();
@@ -31,27 +31,29 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["proposal_id"], $_POST
     $stmt->close();
 }
 
-if ($role === "Client") {
+if ($client_id) {
     $stmt = $conn->prepare(
-        "SELECT pr.proposal_id, pr.project_id, pr.bid_amount, pr.delivery_days, pr.cover_letter, pr.status,
-                p.title AS project_title, u.full_name AS freelancer_name
-         FROM proposals pr
-         JOIN projects p ON pr.project_id = p.project_id
-         JOIN users u ON pr.freelancer_id = u.user_id
-         WHERE p.client_id = ?
-         ORDER BY pr.proposal_id DESC"
+        "SELECT pr.ProposalID, pr.ProjectID, pr.ProposedAmount, pr.EstimatedDeliveryDays, pr.CoverLetter, pr.Status,
+                p.Title AS ProjectTitle, u.FirstName, u.LastName
+         FROM proposal pr
+         JOIN project p ON pr.ProjectID = p.ProjectID
+         JOIN freelancer f ON pr.FreelancerID = f.FreelancerID
+         JOIN useraccount u ON f.UserID = u.UserID
+         WHERE p.ClientID = ?
+         ORDER BY pr.ProposalID DESC"
     );
-    $stmt->bind_param("i", $user_id);
+    $stmt->bind_param("i", $client_id);
 } else {
     $stmt = $conn->prepare(
-        "SELECT pr.proposal_id, pr.project_id, pr.bid_amount, pr.delivery_days, pr.cover_letter, pr.status,
-                p.title AS project_title
-         FROM proposals pr
-         JOIN projects p ON pr.project_id = p.project_id
-         WHERE pr.freelancer_id = ?
-         ORDER BY pr.proposal_id DESC"
+        "SELECT pr.ProposalID, pr.ProjectID, pr.ProposedAmount, pr.EstimatedDeliveryDays, pr.CoverLetter, pr.Status,
+                p.Title AS ProjectTitle
+         FROM proposal pr
+         JOIN project p ON pr.ProjectID = p.ProjectID
+         JOIN freelancer f ON pr.FreelancerID = f.FreelancerID
+         WHERE f.UserID = ?
+         ORDER BY pr.ProposalID DESC"
     );
-    $stmt->bind_param("i", $user_id);
+    $stmt->bind_param("i", $uid);
 }
 
 $stmt->execute();
@@ -76,28 +78,28 @@ $result = $stmt->get_result();
 
 <div class="container">
     <div class="card">
-        <h2><?= $role === "Client" ? "Received Proposals for Your Projects" : "My Submitted Proposals" ?></h2>
+        <h2><?= $client_id ? "Received Proposals for Your Projects" : "My Submitted Proposals" ?></h2>
         <?php if ($message): ?><div class="alert alert-success"><?= htmlspecialchars($message) ?></div><?php endif; ?>
     </div>
 
     <?php if ($result && $result->num_rows > 0): ?>
         <?php while ($row = $result->fetch_assoc()): ?>
             <div class="card">
-                <h3><?= htmlspecialchars($row["project_title"]) ?></h3>
-                <?php if ($role === "Client"): ?>
-                    <p><strong>Freelancer:</strong> <?= htmlspecialchars($row["freelancer_name"]) ?></p>
+                <h3><?= htmlspecialchars($row["ProjectTitle"]) ?></h3>
+                <?php if ($client_id): ?>
+                    <p><strong>Freelancer:</strong> <?= htmlspecialchars(($row["FirstName"] ?? "") . " " . ($row["LastName"] ?? "")) ?></p>
                 <?php endif; ?>
                 <p>
-                    <strong>Bid:</strong> $<?= number_format((float)$row["bid_amount"], 2) ?> |
-                    <strong>Delivery:</strong> <?= (int)$row["delivery_days"] ?> days |
-                    <strong>Status:</strong> <?= htmlspecialchars($row["status"]) ?>
+                    <strong>Proposed Amount:</strong> <?= number_format((float)$row["ProposedAmount"], 2) ?> |
+                    <strong>Delivery:</strong> <?= (int)$row["EstimatedDeliveryDays"] ?> days |
+                    <strong>Status:</strong> <?= htmlspecialchars($row["Status"]) ?>
                 </p>
-                <p><?= nl2br(htmlspecialchars($row["cover_letter"])) ?></p>
+                <p><?= nl2br(htmlspecialchars($row["CoverLetter"])) ?></p>
 
-                <?php if ($role === "Client" && $row["status"] === "Pending"): ?>
+                <?php if ($client_id && $row["Status"] === "Pending"): ?>
                     <form method="POST" style="display:flex; gap:10px; max-width:300px;">
-                        <input type="hidden" name="proposal_id" value="<?= (int)$row["proposal_id"] ?>">
-                        <input type="hidden" name="project_id" value="<?= (int)$row["project_id"] ?>">
+                        <input type="hidden" name="proposal_id" value="<?= (int)$row["ProposalID"] ?>">
+                        <input type="hidden" name="project_id" value="<?= (int)$row["ProjectID"] ?>">
                         <button type="submit" name="action" value="Accepted">Accept</button>
                         <button type="submit" name="action" value="Rejected" style="background:#dc2626;">Reject</button>
                     </form>

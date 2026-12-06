@@ -1,6 +1,6 @@
 <?php
 $host = "localhost";
-$dbname = "ai_freelance_db"; // Member 2 ge DB name ekata galapenna
+$dbname = "ai_freelancing_db";
 $username = "root";
 $password = "";
 

@@ -2,25 +2,29 @@
 session_start();
 require_once "../config/db.php";
 
-$selected_category = isset($_GET["category"]) ? trim($_GET["category"]) : "";
+$selected_type = isset($_GET["project_type"]) ? trim($_GET["project_type"]) : "";
 
-if ($selected_category !== "" && $selected_category !== "All") {
+if ($selected_type !== "" && $selected_type !== "All") {
     $stmt = $conn->prepare(
-        "SELECT p.project_id, p.title, p.ai_category, p.budget, p.deadline, p.description, p.status, u.full_name AS client_name
-         FROM projects p
-         LEFT JOIN users u ON p.client_id = u.user_id
-         WHERE p.ai_category = ?
-         ORDER BY p.project_id DESC"
+        "SELECT p.ProjectID, p.Title, p.ProjectType, p.Budget, p.Deadline, p.Description, p.Status,
+                u.FirstName, u.LastName, c.OrganizationName
+         FROM project p
+         LEFT JOIN client c ON p.ClientID = c.ClientID
+         LEFT JOIN useraccount u ON c.UserID = u.UserID
+         WHERE p.ProjectType = ?
+         ORDER BY p.ProjectID DESC"
     );
-    $stmt->bind_param("s", $selected_category);
+    $stmt->bind_param("s", $selected_type);
     $stmt->execute();
     $result = $stmt->get_result();
 } else {
     $result = $conn->query(
-        "SELECT p.project_id, p.title, p.ai_category, p.budget, p.deadline, p.description, p.status, u.full_name AS client_name
-         FROM projects p
-         LEFT JOIN users u ON p.client_id = u.user_id
-         ORDER BY p.project_id DESC"
+        "SELECT p.ProjectID, p.Title, p.ProjectType, p.Budget, p.Deadline, p.Description, p.Status,
+                u.FirstName, u.LastName, c.OrganizationName
+         FROM project p
+         LEFT JOIN client c ON p.ClientID = c.ClientID
+         LEFT JOIN useraccount u ON c.UserID = u.UserID
+         ORDER BY p.ProjectID DESC"
     );
 }
 ?>
@@ -49,21 +53,15 @@ if ($selected_category !== "" && $selected_category !== "All") {
     <div class="card">
         <h2>Available AI Projects</h2>
         <form method="GET">
-            <label>Filter by AI Category</label>
-            <select name="category" onchange="this.form.submit()">
-                <option value="All">All Categories</option>
+            <label>Filter by Project Type</label>
+            <select name="project_type" onchange="this.form.submit()">
+                <option value="All">All Types</option>
                 <?php
-                $categories = [
-                    "Machine Learning",
-                    "Natural Language Processing (NLP)",
-                    "Computer Vision",
-                    "Generative AI & LLMs",
-                    "Data Analytics & Forecasting"
-                ];
-                foreach ($categories as $cat):
-                    $isSelected = ($selected_category === $cat) ? "selected" : "";
+                $types = ["AI Development", "Machine Learning", "Data Analysis", "Programming", "UI UX Design"];
+                foreach ($types as $t):
+                    $isSelected = ($selected_type === $t) ? "selected" : "";
                 ?>
-                    <option value="<?= htmlspecialchars($cat) ?>" <?= $isSelected ?>><?= htmlspecialchars($cat) ?></option>
+                    <option value="<?= htmlspecialchars($t) ?>" <?= $isSelected ?>><?= htmlspecialchars($t) ?></option>
                 <?php endforeach; ?>
             </select>
         </form>
@@ -71,22 +69,27 @@ if ($selected_category !== "" && $selected_category !== "All") {
 
     <?php if ($result && $result->num_rows > 0): ?>
         <?php while ($row = $result->fetch_assoc()): ?>
+            <?php
+            $clientLabel = !empty($row["OrganizationName"])
+                ? $row["OrganizationName"]
+                : trim(($row["FirstName"] ?? "") . " " . ($row["LastName"] ?? ""));
+            ?>
             <div class="card">
-                <h3><?= htmlspecialchars($row["title"]) ?></h3>
+                <h3><?= htmlspecialchars($row["Title"]) ?></h3>
                 <p>
-                    <strong>Category:</strong> <?= htmlspecialchars($row["ai_category"]) ?> |
-                    <strong>Budget:</strong> $<?= number_format((float)$row["budget"], 2) ?> |
-                    <strong>Deadline:</strong> <?= htmlspecialchars($row["deadline"]) ?> |
-                    <strong>Status:</strong> <?= htmlspecialchars($row["status"]) ?>
+                    <strong>Type:</strong> <?= htmlspecialchars($row["ProjectType"]) ?> |
+                    <strong>Budget:</strong> <?= number_format((float)$row["Budget"], 2) ?> |
+                    <strong>Deadline:</strong> <?= htmlspecialchars($row["Deadline"]) ?> |
+                    <strong>Status:</strong> <?= htmlspecialchars($row["Status"]) ?>
                 </p>
-                <p><strong>Client:</strong> <?= htmlspecialchars($row["client_name"] ?? "Client") ?></p>
-                <p><?= nl2br(htmlspecialchars($row["description"])) ?></p>
-                <a href="../proposals/submit_proposal.php?project_id=<?= (int)$row["project_id"] ?>">Submit Proposal</a>
+                <p><strong>Client:</strong> <?= htmlspecialchars($clientLabel ?: "Client") ?></p>
+                <p><?= nl2br(htmlspecialchars($row["Description"])) ?></p>
+                <a href="../proposals/submit_proposal.php?project_id=<?= (int)$row["ProjectID"] ?>">Submit Proposal</a>
             </div>
         <?php endwhile; ?>
     <?php else: ?>
         <div class="card">
-            <p>No AI projects found for the selected filter.</p>
+            <p>No projects found for the selected filter.</p>
         </div>
     <?php endif; ?>
 </div>

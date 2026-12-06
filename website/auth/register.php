@@ -6,25 +6,58 @@ $message = "";
 $error = "";
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
-    $full_name = trim($_POST["full_name"]);
+    $first_name = trim($_POST["first_name"]);
+    $last_name = trim($_POST["last_name"]);
     $email = trim($_POST["email"]);
+    $phone = trim($_POST["phone"]);
     $password = $_POST["password"];
     $role = $_POST["role"]; // 'Freelancer' or 'Client'
 
-    if (empty($full_name) || empty($email) || empty($password) || empty($role)) {
-        $error = "All fields are required.";
+    if (empty($first_name) || empty($last_name) || empty($email) || empty($password) || empty($role)) {
+        $error = "Please fill in all required fields.";
     } else {
         $hashed = password_hash($password, PASSWORD_DEFAULT);
+        $status = "Active";
+        $verified = 1;
 
-        $stmt = $conn->prepare("INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, ?)");
-        $stmt->bind_param("ssss", $full_name, $email, $hashed, $role);
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare(
+                "INSERT INTO useraccount (Email, PasswordHash, FirstName, LastName, PhoneNumber, AccountStatus, EmailVerified, CreatedAt)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, NOW())"
+            );
+            $stmt->bind_param("ssssssi", $email, $hashed, $first_name, $last_name, $phone, $status, $verified);
+            $stmt->execute();
+            $new_user_id = $conn->insert_id;
+            $stmt->close();
 
-        if ($stmt->execute()) {
+            if ($role === "Freelancer") {
+                $title = "AI Specialist";
+                $exp = 0;
+                $avail = 1;
+                $fStmt = $conn->prepare(
+                    "INSERT INTO freelancer (UserID, ProfessionalTitle, Biography, YearsOfExperience, IsAvailable, CreatedAt)
+                     VALUES (?, ?, '', ?, ?, NOW())"
+                );
+                $fStmt->bind_param("isii", $new_user_id, $title, $exp, $avail);
+                $fStmt->execute();
+                $fStmt->close();
+            } else {
+                $ctype = "Individual";
+                $cStmt = $conn->prepare(
+                    "INSERT INTO client (UserID, ClientType, CreatedAt) VALUES (?, ?, NOW())"
+                );
+                $cStmt->bind_param("is", $new_user_id, $ctype);
+                $cStmt->execute();
+                $cStmt->close();
+            }
+
+            $conn->commit();
             $message = "Registration successful! You can now log in.";
-        } else {
-            $error = "Registration failed: " . $conn->error;
+        } catch (Exception $e) {
+            $conn->rollback();
+            $error = "Registration failed: " . $e->getMessage();
         }
-        $stmt->close();
     }
 }
 ?>
@@ -50,11 +83,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <?php if ($message): ?><div class="alert alert-success"><?= htmlspecialchars($message) ?></div><?php endif; ?>
 
     <form method="POST">
-        <label>Full Name</label>
-        <input type="text" name="full_name" required>
+        <label>First Name</label>
+        <input type="text" name="first_name" required>
+
+        <label>Last Name</label>
+        <input type="text" name="last_name" required>
 
         <label>Email</label>
         <input type="email" name="email" required>
+
+        <label>Phone Number</label>
+        <input type="text" name="phone" placeholder="e.g., 0771234567">
 
         <label>Password</label>
         <input type="password" name="password" required>
