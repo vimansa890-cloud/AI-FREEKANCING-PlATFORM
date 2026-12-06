@@ -19,6 +19,8 @@ session_start();
         <a href="freelancers/profile.php">My Profile</a>
         <a href="assignments/manage_assignments.php">Assignments
         <a href="reviews/manage_reviews.php">Reviews</a>
+        <a href="services/manage_services.php">AI Services</a>
+        <a href="payments/manage_payments.php">Payments</a>
         </a>
         <?php if (isset($_SESSION["user_id"])): ?>
             <a href="auth/logout.php">Logout (<?= htmlspecialchars($_SESSION["full_name"]) ?>)</a>
