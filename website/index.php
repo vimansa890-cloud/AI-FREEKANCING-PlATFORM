@@ -13,6 +13,8 @@ session_start();
     <div><strong>AI Freelance Hub</strong></div>
     <div>
         <a href="index.php">Home</a>
+        <a href="projects/view_projects.php">Browse Projects</a>
+<a href="projects/post_project.php">Post Project</a>
         <?php if (isset($_SESSION["user_id"])): ?>
             <a href="auth/logout.php">Logout (<?= htmlspecialchars($_SESSION["full_name"]) ?>)</a>
         <?php else: ?>
