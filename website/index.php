@@ -17,7 +17,9 @@ session_start();
         <a href="projects/post_project.php">Post Project</a>
         <a href="proposals/manage_proposals.php">Proposals</a>
         <a href="freelancers/profile.php">My Profile</a>
-        <a href="assignments/manage_assignments.php">Assignments</a>
+        <a href="assignments/manage_assignments.php">Assignments
+        <a href="reviews/manage_reviews.php">Reviews</a>
+        </a>
         <?php if (isset($_SESSION["user_id"])): ?>
             <a href="auth/logout.php">Logout (<?= htmlspecialchars($_SESSION["full_name"]) ?>)</a>
         <?php else: ?>
