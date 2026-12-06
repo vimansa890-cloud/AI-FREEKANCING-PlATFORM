@@ -9,26 +9,61 @@ if (!isset($_SESSION["user_id"])) {
 
 $uid = (int) $_SESSION["user_id"];
 $client_id = $_SESSION["client_id"] ?? null;
-$freelancer_id = $_SESSION["freelancer_id"] ?? null;
 $message = "";
+$error = "";
 
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["proposal_id"], $_POST["action"]) && $client_id) {
     $proposal_id = (int) $_POST["proposal_id"];
     $project_id = (int) $_POST["project_id"];
     $action = $_POST["action"] === "Accepted" ? "Accepted" : "Rejected";
 
-    $stmt = $conn->prepare("UPDATE proposal SET Status = ?, DecisionAt = NOW(), UpdatedAt = NOW() WHERE ProposalID = ?");
-    $stmt->bind_param("si", $action, $proposal_id);
-    if ($stmt->execute()) {
+    $conn->begin_transaction();
+    try {
+        $stmt = $conn->prepare("UPDATE proposal SET Status = ?, DecisionAt = NOW(), UpdatedAt = NOW() WHERE ProposalID = ?");
+        $stmt->bind_param("si", $action, $proposal_id);
+        $stmt->execute();
+        $stmt->close();
+
         if ($action === "Accepted") {
             $upd = $conn->prepare("UPDATE project SET Status = 'In Progress', UpdatedAt = NOW() WHERE ProjectID = ?");
             $upd->bind_param("i", $project_id);
             $upd->execute();
             $upd->close();
+
+            // Create assignment if one does not already exist for this proposal
+            $chk = $conn->prepare("SELECT AssignmentID FROM assignment WHERE ProposalID = ?");
+            $chk->bind_param("i", $proposal_id);
+            $chk->execute();
+            $existing = $chk->get_result()->fetch_assoc();
+            $chk->close();
+
+            if (!$existing) {
+                $pStmt = $conn->prepare("SELECT ProposedAmount, EstimatedDeliveryDays FROM proposal WHERE ProposalID = ?");
+                $pStmt->bind_param("i", $proposal_id);
+                $pStmt->execute();
+                $prop = $pStmt->get_result()->fetch_assoc();
+                $pStmt->close();
+
+                if ($prop) {
+                    $agreed_amount = (float) $prop["ProposedAmount"];
+                    $delivery_days = (int) $prop["EstimatedDeliveryDays"];
+                    $ins = $conn->prepare(
+                        "INSERT INTO assignment (ProposalID, AgreedAmount, AssignedAt, DueAt, Status)
+                         VALUES (?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? DAY), 'In Progress')"
+                    );
+                    $ins->bind_param("idi", $proposal_id, $agreed_amount, $delivery_days);
+                    $ins->execute();
+                    $ins->close();
+                }
+            }
         }
+
+        $conn->commit();
         $message = "Proposal marked as " . $action . ".";
+    } catch (Exception $e) {
+        $conn->rollback();
+        $error = "Failed to update proposal: " . $e->getMessage();
     }
-    $stmt->close();
 }
 
 if ($client_id) {
@@ -72,6 +107,7 @@ $result = $stmt->get_result();
     <div>
         <a href="../index.php">Home</a>
         <a href="../projects/view_projects.php">Browse Projects</a>
+        <a href="../assignments/manage_assignments.php">Assignments</a>
         <a href="../auth/logout.php">Logout (<?= htmlspecialchars($_SESSION["full_name"]) ?>)</a>
     </div>
 </div>
@@ -79,6 +115,7 @@ $result = $stmt->get_result();
 <div class="container">
     <div class="card">
         <h2><?= $client_id ? "Received Proposals for Your Projects" : "My Submitted Proposals" ?></h2>
+        <?php if ($error): ?><div class="alert alert-error"><?= htmlspecialchars($error) ?></div><?php endif; ?>
         <?php if ($message): ?><div class="alert alert-success"><?= htmlspecialchars($message) ?></div><?php endif; ?>
     </div>
 
